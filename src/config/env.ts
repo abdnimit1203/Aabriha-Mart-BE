@@ -28,7 +28,17 @@ export const env = {
   firebase: {
     projectId: process.env.FIREBASE_PROJECT_ID ?? "",
     clientEmail: process.env.FIREBASE_CLIENT_EMAIL ?? "",
-    privateKey: (process.env.FIREBASE_PRIVATE_KEY ?? "").replace(/\\n/g, "\n"),
+    // Defensive against how a hosting dashboard's env var UI may have stored
+    // this: trims stray surrounding whitespace, strips a leading/trailing
+    // quote character if one got pasted in literally (dotenv strips quotes
+    // from a local .env file automatically, but a dashboard UI doesn't),
+    // normalizes Windows CRLF if the value has real line breaks, and
+    // converts literal "\n" escape sequences to real newlines.
+    privateKey: (process.env.FIREBASE_PRIVATE_KEY ?? "")
+      .trim()
+      .replace(/^"|"$/g, "")
+      .replace(/\r\n/g, "\n")
+      .replace(/\\n/g, "\n"),
   },
   stripe: {
     secretKey: process.env.STRIPE_SECRET_KEY ?? "",
