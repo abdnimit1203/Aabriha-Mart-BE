@@ -10,7 +10,10 @@ function required(name: string, fallback?: string): string {
   return value;
 }
 
-const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:3000").split(",").map((o) => o.trim());
+// "||" not "??": a blank dashboard env var can resolve to an empty string
+// rather than truly unset — "".split(",") is [""], which would make CORS
+// reject every real origin instead of falling back to the default.
+const corsOrigins = (process.env.CORS_ORIGINS || "http://localhost:3000").split(",").map((o) => o.trim());
 
 export const env = {
   port: Number(process.env.PORT ?? 5000),
