@@ -3,6 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { env } from "./config/env";
+import { connectToDatabase } from "./config/db";
 import { notFoundHandler, errorHandler } from "./middleware/errorHandler";
 import { generalApiLimiter } from "./middleware/rateLimit";
 import { categoryRoutes } from "./routes/categoryRoutes";
@@ -20,6 +21,16 @@ import { userRoutes } from "./routes/userRoutes";
 import { analyticsRoutes } from "./routes/analyticsRoutes";
 
 export const app = express();
+
+// Some Vercel deployments/build configurations pick this file (rather than
+// server.ts) as the actual serverless entry point purely by filename
+// convention — connecting here too (connectToDatabase is idempotent, a
+// cached module-scope promise) means the database still connects correctly
+// either way, instead of silently never connecting if this file is used
+// without server.ts ever being imported.
+connectToDatabase()
+  .then(() => console.log("MongoDB connected"))
+  .catch((err) => console.error("MongoDB connection error:", err));
 
 // Only one hop (Vercel's edge) sits in front of this app in production, so
 // req.ip/X-Forwarded-For can be trusted there; locally there's no proxy at
@@ -66,3 +77,9 @@ app.use("/api/admin/analytics", analyticsRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
+
+// A default export alongside the existing named one: some entry-detection
+// conventions (Vercel's zero-config Node.js builder among them) specifically
+// require whichever file they pick as the entry to have a default export
+// that's a request-handling function.
+export default app;

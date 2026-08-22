@@ -1,10 +1,8 @@
 import { app } from "./app";
-import { connectToDatabase } from "./config/db";
 import { env } from "./config/env";
 
-connectToDatabase()
-  .then(() => console.log("MongoDB connected"))
-  .catch((err) => console.error("MongoDB connection error:", err));
+// app.ts already triggers connectToDatabase() at module load — importing it
+// above is enough, no need to call it again here.
 
 if (env.nodeEnv !== "test" && !env.isVercel) {
   app.listen(env.port, () => {
