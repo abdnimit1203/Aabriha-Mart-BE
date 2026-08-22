@@ -1,8 +1,10 @@
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
 import { env } from "./config/env";
 import { notFoundHandler, errorHandler } from "./middleware/errorHandler";
+import { generalApiLimiter } from "./middleware/rateLimit";
 import { categoryRoutes } from "./routes/categoryRoutes";
 import { productRoutes } from "./routes/productRoutes";
 import { authRoutes } from "./routes/authRoutes";
@@ -19,11 +21,33 @@ import { analyticsRoutes } from "./routes/analyticsRoutes";
 
 export const app = express();
 
+// Only one hop (Vercel's edge) sits in front of this app in production, so
+// req.ip/X-Forwarded-For can be trusted there; locally there's no proxy at
+// all, and trusting XFF from a direct connection would let a client spoof
+// its own rate-limit identity.
+app.set("trust proxy", env.isVercel ? 1 : false);
+
+app.use(
+  helmet({
+    // This backend serves JSON only, never HTML/scripts of its own — a
+    // content policy protects nothing here and would only get in the way if
+    // something like a docs UI is ever mounted on it later.
+    contentSecurityPolicy: false,
+    // The storefront and admin frontend are a separate origin (different
+    // port locally, likely a different subdomain in production) fetching
+    // this API directly; the default same-origin CORP would let CORS allow
+    // the request through but still block the browser from using the
+    // response.
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
 app.use(cors({ origin: env.corsOrigins, credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
 
 app.get("/health", (req, res) => res.json({ status: "ok" }));
+
+app.use("/api", generalApiLimiter);
 
 app.use("/api/categories", categoryRoutes);
 app.use("/api/products", productRoutes);

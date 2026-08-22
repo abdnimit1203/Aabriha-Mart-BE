@@ -46,4 +46,18 @@ export const env = {
     botToken: process.env.TELEGRAM_BOT_TOKEN ?? "",
   },
   isVercel: Boolean(process.env.VERCEL),
+  rateLimit: {
+    windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000),
+    // General baseline for all /api traffic — generous enough that normal
+    // storefront browsing (product/category/filter fetches, pagination)
+    // never trips it; it exists to blunt scraping/DoS, not throttle users.
+    generalMax: Number(process.env.RATE_LIMIT_GENERAL_MAX ?? 600),
+    // POST /api/auth/sync specifically — the account-creation-adjacent
+    // endpoint hit once per sign-in, so a real user never gets near this.
+    authMax: Number(process.env.RATE_LIMIT_AUTH_MAX ?? 20),
+    // Write/credential-minting endpoints worth their own tighter cap:
+    // Stripe intent creation, ImageKit upload-credential issuance, the
+    // Telegram test-send button.
+    sensitiveMax: Number(process.env.RATE_LIMIT_SENSITIVE_MAX ?? 60),
+  },
 };

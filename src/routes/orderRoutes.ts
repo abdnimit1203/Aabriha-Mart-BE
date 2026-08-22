@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth";
+import { sensitiveActionLimiter } from "../middleware/rateLimit";
 import {
   getCheckoutSummary,
   createStripeIntent,
@@ -26,7 +27,7 @@ orderRoutes.patch("/admin/:id/status", requireOrderStaff, updateOrderStatus);
 orderRoutes.patch("/admin/:id/payment", requireOrderStaff, updateOrderPayment);
 
 orderRoutes.post("/summary", getCheckoutSummary);
-orderRoutes.post("/stripe/intent", createStripeIntent);
+orderRoutes.post("/stripe/intent", sensitiveActionLimiter, createStripeIntent);
 orderRoutes.post("/", createOrder);
 orderRoutes.get("/", listMyOrders);
 orderRoutes.get("/:id", getOrder);

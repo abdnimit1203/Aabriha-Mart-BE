@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../middleware/auth";
+import { sensitiveActionLimiter } from "../middleware/rateLimit";
 import {
   getNotificationSettings,
   updateNotificationSettings,
@@ -14,4 +15,4 @@ notificationSettingsRoutes.use(requireAuth, requireRole("super_admin"));
 
 notificationSettingsRoutes.get("/", getNotificationSettings);
 notificationSettingsRoutes.put("/", updateNotificationSettings);
-notificationSettingsRoutes.post("/test-telegram", sendTestTelegramNotification);
+notificationSettingsRoutes.post("/test-telegram", sensitiveActionLimiter, sendTestTelegramNotification);
