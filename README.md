@@ -1,8 +1,23 @@
 # Aabriha Mart — Backend
 
+**Live API:** [aabriha-mart-be.vercel.app](https://aabriha-mart-be.vercel.app) · **Storefront:** [aabrihamart.vercel.app](https://aabrihamart.vercel.app)
+
+![Aabriha Mart](https://raw.githubusercontent.com/abdnimit1203/Aabriha-Mart-FE/main/public/aabriha-mart-showcase.png)
+
 Express + TypeScript API server for Aabriha Mart, backed by MongoDB (Mongoose). Verifies identity via Firebase Authentication ID tokens — it never stores passwords itself. All routes live under `/api/*`; there is no page host here, this is a pure JSON API.
 
 See [`../docs/architecture.md`](../docs/architecture.md) for the full architectural record.
+
+## Tech stack
+
+- **Runtime:** Node.js · Express 5 · TypeScript
+- **Database:** MongoDB via Mongoose (Atlas in production)
+- **Auth:** Firebase Admin SDK — verifies ID tokens issued by the frontend's Firebase Authentication; role-based authorization (`super_admin` / `order_manager`) resolved from the database, never trusted from the client
+- **Payments:** Stripe (payment intents); bKash/Nagad handled as manual transaction-ID verification
+- **Media:** ImageKit (signed upload credentials issued server-side)
+- **Security:** Helmet (HTTP security headers), `express-rate-limit` (route-tiered limits)
+- **Notifications:** Telegram bot alerts for new orders (optional, admin-configurable)
+- **Deployment:** Vercel (zero-config Express — no `vercel.json`/`api/` wrapper)
 
 ## Install
 
@@ -69,8 +84,9 @@ There is no separate `typecheck` script — `npm run build` (the TypeScript comp
 
 ## API / server URL
 
-- API base: `http://localhost:5000` (default; configurable via `PORT`), all endpoints under `/api/*`.
-- `GET /health` exists for basic liveness checking; a bare `GET /` is intentionally unmapped.
+- **Production:** `https://aabriha-mart-be.vercel.app`
+- **Local dev:** `http://localhost:5000` (default; configurable via `PORT`)
+- All endpoints live under `/api/*`. `GET /health` exists for basic liveness checking; a bare `GET /` is intentionally unmapped (returns a 404 JSON body from the app's own not-found handler — that's expected, not an error).
 
 ## Project structure
 
