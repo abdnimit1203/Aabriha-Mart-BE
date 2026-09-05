@@ -48,12 +48,20 @@ export async function listProducts(req: Request, res: Response) {
   if (onSale === "true") {
     filter.$expr = ON_SALE_FILTER.$expr;
   }
-  // Admin Inventory list only — the storefront never passes this, so there's
-  // no real risk of colliding with inStock's $or above in practice.
+  // Admin Inventory/Products lists only — the storefront never passes this,
+  // so there's no real risk of colliding with inStock's $or above in practice.
   if (stockStatus === "needs_attention") {
     filter.$or = NEEDS_ATTENTION_FILTER.$or;
   } else if (stockStatus === "out") {
     filter.$nor = OUT_OF_STOCK_FILTER.$nor;
+  } else if (stockStatus === "low") {
+    // Low but not zero — needs_attention (<=threshold) minus genuinely out
+    // of stock, matching the three-way in/low/out split StockBadge already
+    // shows. NEEDS_ATTENTION_FILTER alone would also catch out-of-stock
+    // products; the $nor half excludes those.
+    filter.$and = [{ $or: NEEDS_ATTENTION_FILTER.$or }, { $nor: OUT_OF_STOCK_FILTER.$nor }];
+  } else if (stockStatus === "in_stock") {
+    filter.$or = IN_STOCK_FILTER.$or;
   }
 
   const pageNum = Math.max(1, Number(page));
