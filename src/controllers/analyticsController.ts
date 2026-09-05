@@ -81,17 +81,20 @@ function resolveRange(req: AuthedRequest): ResolvedRange {
 // A store-wide performance report over a selectable window — revenue/orders
 // trend, top sellers, a status breakdown, and a new-vs-returning customer
 // split. All read from real Order/Product data; nothing here is a fabricated
-// metric. Cancelled orders never shipped, so (mirroring getPopularProducts
-// and getDashboardSummary) they're excluded from revenue/units/customer
-// figures but still counted in the status breakdown, which is meant to show
-// the honest full picture of what happened to every order in the window.
+// metric. Revenue/units/top-products figures exclude both cancelled orders
+// (never shipped) and returned orders (shipped but came back, so it's not a
+// completed sale) — a stricter "net sold" definition than getPopularProducts'
+// storefront ranking, which deliberately still counts a returned order as
+// demand since it did ship once. The status breakdown itself still counts
+// every order regardless of status, to show the honest full picture of what
+// happened in the window.
 export async function getAnalytics(req: AuthedRequest, res: Response) {
   const { rangeStart, rangeEndExclusive, days, responseMeta } = resolveRange(req);
 
   const createdAtMatch: Record<string, Date> = { $gte: rangeStart };
   if (rangeEndExclusive) createdAtMatch.$lt = rangeEndExclusive;
 
-  const rangeMatch = { createdAt: createdAtMatch, status: { $ne: "cancelled" as OrderStatus } };
+  const rangeMatch = { createdAt: createdAtMatch, status: { $nin: ["cancelled", "returned"] as OrderStatus[] } };
 
   const [summaryAgg, trendAgg, statusAgg, topProductsAgg, customersInRange] = await Promise.all([
     Order.aggregate([{ $match: rangeMatch }, { $group: { _id: null, orders: { $sum: 1 }, revenue: { $sum: "$total" } } }]),

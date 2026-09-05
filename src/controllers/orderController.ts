@@ -146,6 +146,11 @@ export async function listMyOrders(req: AuthedRequest, res: Response) {
 // can tell whether it's restoring stock for the first time or not.
 const RESTOCKING_STATUSES: OrderStatus[] = ["cancelled", "returned"];
 
+// An order is "closed" once nothing further is expected of staff — delivered
+// (bar a later return), or cancelled/returned outright. Everything else is
+// still actively moving through the pipeline.
+const CLOSED_STATUSES: OrderStatus[] = ["delivered", "cancelled", "returned"];
+
 export async function listAllOrders(req: AuthedRequest, res: Response) {
   const { status, paymentStatus, source, deliveryZone, dateFrom, dateTo, search, page = "1", limit = "20" } =
     req.query as Record<string, string>;
@@ -176,14 +181,24 @@ export async function listAllOrders(req: AuthedRequest, res: Response) {
   const limitNum = Math.min(100, Math.max(1, Number(limit)));
   const skip = (pageNum - 1) * limitNum;
 
-  const total = await Order.countDocuments(filter);
-  const orders = await Order.find(filter)
-    .populate("customer", "username email phone")
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(limitNum);
+  // Store-wide, independent of whatever filters are active above — a stable
+  // "how much still needs attention" snapshot rather than one that shifts
+  // confusingly as the admin filters the list.
+  const [total, orders, closedCount, allOrdersCount] = await Promise.all([
+    Order.countDocuments(filter),
+    Order.find(filter).populate("customer", "username email phone").sort({ createdAt: -1 }).skip(skip).limit(limitNum),
+    Order.countDocuments({ status: { $in: CLOSED_STATUSES } }),
+    Order.countDocuments({}),
+  ]);
 
-  res.json({ orders, total, page: pageNum, limit: limitNum });
+  res.json({
+    orders,
+    total,
+    page: pageNum,
+    limit: limitNum,
+    openCount: allOrdersCount - closedCount,
+    closedCount,
+  });
 }
 
 export async function getOrderAdmin(req: AuthedRequest, res: Response) {
@@ -231,6 +246,10 @@ export async function updateOrderStatus(req: AuthedRequest, res: Response) {
     waitUntil(notifyOrderReturned(order).catch((err) => console.error("[notifications] returned:", err)));
   }
 
+  // Admin responses populate customer (see getOrderAdmin) — without this the
+  // client overwrites a populated order in state with one where `customer`
+  // is a bare id, and renders it as "Deleted user" until the next refetch.
+  await order.populate("customer", "username email phone");
   res.json(order);
 }
 
@@ -249,5 +268,9 @@ export async function updateOrderPayment(req: AuthedRequest, res: Response) {
     order.refundReference = refundReference;
   }
   await order.save();
+
+  // See updateOrderStatus above — admin responses populate customer so the
+  // client doesn't clobber the populated order already in state.
+  await order.populate("customer", "username email phone");
   res.json(order);
 }
