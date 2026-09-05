@@ -45,6 +45,15 @@ export interface IOrderItem {
   weightGrams: number;
 }
 
+// One entry per status the order has actually passed through, in order —
+// seeded with "pending" at creation, appended to on every real status
+// change in updateOrderStatus. A chronological log of what really
+// happened, not a fixed template of every possible future step.
+export interface IOrderStatusEvent {
+  status: OrderStatus;
+  at: Date;
+}
+
 export interface IOrder {
   customer: Types.ObjectId;
   items: IOrderItem[];
@@ -56,6 +65,11 @@ export interface IOrder {
   deliveryCharge: number; // auto-computed, admin-overridable
   total: number;
   status: OrderStatus;
+  statusHistory: IOrderStatusEvent[];
+  // Admin-entered once the order actually ships — both optional, shown to
+  // the customer on their own order page alongside the timeline.
+  courierName?: string;
+  trackingNumber?: string;
   source: OrderSource;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
@@ -92,6 +106,18 @@ const addressSchema = new Schema<IAddress>(
   { _id: false }
 );
 
+const statusEventSchema = new Schema<IOrderStatusEvent>(
+  {
+    status: {
+      type: String,
+      enum: ["pending", "confirmed", "processing", "packed", "shipped", "out_for_delivery", "delivered", "cancelled", "returned"],
+      required: true,
+    },
+    at: { type: Date, required: true },
+  },
+  { _id: false }
+);
+
 const orderSchema = new Schema<IOrder>(
   {
     customer: { type: Schema.Types.ObjectId, ref: "User", required: true },
@@ -108,6 +134,9 @@ const orderSchema = new Schema<IOrder>(
       enum: ["pending", "confirmed", "processing", "packed", "shipped", "out_for_delivery", "delivered", "cancelled", "returned"],
       default: "pending",
     },
+    statusHistory: { type: [statusEventSchema], default: [] },
+    courierName: { type: String },
+    trackingNumber: { type: String },
     source: { type: String, enum: ["website", "facebook", "manual", "other"], default: "website" },
     paymentMethod: { type: String, enum: ["cod", "bkash", "nagad", "stripe"], required: true },
     paymentStatus: { type: String, enum: ["unpaid", "pending_verification", "paid", "refunded"], default: "unpaid" },

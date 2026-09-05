@@ -97,6 +97,7 @@ export async function createOrder(req: AuthedRequest, res: Response) {
     subtotal: pricing.subtotal,
     deliveryCharge: pricing.deliveryCharge,
     total: pricing.total,
+    statusHistory: [{ status: "pending", at: new Date() }],
     paymentMethod,
     paymentStatus,
     paymentTransactionId: transactionId,
@@ -192,7 +193,11 @@ export async function getOrderAdmin(req: AuthedRequest, res: Response) {
 }
 
 export async function updateOrderStatus(req: AuthedRequest, res: Response) {
-  const { status } = req.body as { status: OrderStatus };
+  const { status, courierName, trackingNumber } = req.body as {
+    status: OrderStatus;
+    courierName?: string;
+    trackingNumber?: string;
+  };
   const order = await Order.findById(req.params.id);
   if (!order) throw new HttpError(404, "Order not found.");
 
@@ -206,6 +211,15 @@ export async function updateOrderStatus(req: AuthedRequest, res: Response) {
   if (RESTOCKING_STATUSES.includes(status) && !RESTOCKING_STATUSES.includes(order.status)) {
     await restoreStockForItems(order.items);
   }
+
+  // Courier details can be set/updated independently of an actual status
+  // change (the same endpoint, called with status left unchanged) — only a
+  // genuine transition gets a new timeline entry.
+  if (status !== order.status) {
+    order.statusHistory.push({ status, at: new Date() });
+  }
+  if (courierName !== undefined) order.courierName = courierName;
+  if (trackingNumber !== undefined) order.trackingNumber = trackingNumber;
 
   order.status = status;
   await order.save();
