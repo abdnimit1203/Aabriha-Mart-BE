@@ -1,5 +1,6 @@
 import { Response } from "express";
 import { Types } from "mongoose";
+import { waitUntil } from "@vercel/functions";
 import { Order, OrderStatus, PaymentMethod, PaymentStatus, NEXT_STATUSES } from "../models/Order";
 import { User, IAddress } from "../models/User";
 import { HttpError } from "../middleware/errorHandler";
@@ -108,12 +109,21 @@ export async function createOrder(req: AuthedRequest, res: Response) {
   // Notifications are a side effect of a successfully created order — never
   // let a failure here (Mongo hiccup, Telegram down, etc.) affect the
   // customer-facing response, which has already succeeded at this point.
-  notifyNewOrder(order).catch((err) => console.error("[notifications] new order:", err));
+  // waitUntil keeps the Vercel function invocation alive long enough for
+  // these to actually finish — without it, a serverless invocation can be
+  // frozen/torn down the instant res.json() below resolves, cutting off
+  // whatever's still in flight (this is exactly what silently broke the
+  // Telegram order alert: the outbound fetch never got the chance to
+  // complete, timing out instead — the same call succeeds every time from
+  // the "send test" endpoint, which awaits it directly before responding).
+  waitUntil(notifyNewOrder(order).catch((err) => console.error("[notifications] new order:", err)));
   if (paymentMethod === "bkash" || paymentMethod === "nagad") {
-    notifyPaymentSubmitted(order).catch((err) => console.error("[notifications] payment submitted:", err));
+    waitUntil(notifyPaymentSubmitted(order).catch((err) => console.error("[notifications] payment submitted:", err)));
   }
-  sendNewOrderTelegramAlert(order, customer?.username ?? "Customer").catch((err) =>
-    console.error("[telegram] new order:", err)
+  waitUntil(
+    sendNewOrderTelegramAlert(order, customer?.username ?? "Customer").catch((err) =>
+      console.error("[telegram] new order:", err)
+    )
   );
 
   res.status(201).json(order);
@@ -200,8 +210,12 @@ export async function updateOrderStatus(req: AuthedRequest, res: Response) {
   order.status = status;
   await order.save();
 
-  if (status === "cancelled") notifyOrderCancelled(order).catch((err) => console.error("[notifications] cancelled:", err));
-  if (status === "returned") notifyOrderReturned(order).catch((err) => console.error("[notifications] returned:", err));
+  if (status === "cancelled") {
+    waitUntil(notifyOrderCancelled(order).catch((err) => console.error("[notifications] cancelled:", err)));
+  }
+  if (status === "returned") {
+    waitUntil(notifyOrderReturned(order).catch((err) => console.error("[notifications] returned:", err)));
+  }
 
   res.json(order);
 }

@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { waitUntil } from "@vercel/functions";
 import { Notification, NotificationType } from "../../models/Notification";
 import { AdminRole } from "../../models/User";
 import { IOrder } from "../../models/Order";
@@ -24,8 +25,10 @@ const RETENTION_DAYS = 30;
 function maybePurgeOldRead(): void {
   if (Math.random() > 0.05) return;
   const cutoff = new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
-  Notification.deleteMany({ read: true, createdAt: { $lt: cutoff } }).catch((err) =>
-    console.error("[notifications] retention cleanup failed:", err)
+  waitUntil(
+    Notification.deleteMany({ read: true, createdAt: { $lt: cutoff } }).catch((err) =>
+      console.error("[notifications] retention cleanup failed:", err)
+    )
   );
 }
 

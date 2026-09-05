@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { waitUntil } from "@vercel/functions";
 import { Product, IVariant, IProduct } from "../models/Product";
 import { DeliveryRate, DeliveryZone, calculateDeliveryCharge } from "../models/DeliveryRate";
 import { IOrderItem } from "../models/Order";
@@ -114,8 +115,10 @@ export async function decrementStockForItems(items: IOrderItem[]): Promise<void>
         // The decrement already happened atomically above — reconstruct the
         // prior value from the known decrement amount rather than a second read.
         const priorStock = newStock + item.quantity;
-        notifyStockCrossing(updated, variant, priorStock, newStock).catch((err) =>
-          console.error("[notifications] stock threshold check failed:", err)
+        waitUntil(
+          notifyStockCrossing(updated, variant, priorStock, newStock).catch((err) =>
+            console.error("[notifications] stock threshold check failed:", err)
+          )
         );
       }
     }

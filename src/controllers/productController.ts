@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { Types } from "mongoose";
+import { waitUntil } from "@vercel/functions";
 import {
   Product,
   IVariant,
@@ -176,8 +177,10 @@ export async function adjustStock(req: Request, res: Response) {
   // Same notification seam order-driven decrements use (checkoutPricing.ts)
   // — a manual correction that crosses a threshold notifies exactly like an
   // order would, without duplicating the crossing rule here.
-  notifyStockCrossing(product, variant, priorStock, newStock).catch((err) =>
-    console.error("[notifications] stock threshold check failed:", err)
+  waitUntil(
+    notifyStockCrossing(product, variant, priorStock, newStock).catch((err) =>
+      console.error("[notifications] stock threshold check failed:", err)
+    )
   );
 
   res.json(product);
