@@ -27,6 +27,14 @@ const TREND_DAYS = 7;
 // list's default view runs) rather than a second definition of "low stock."
 // Also reports a full order-status breakdown and a 7-day orders/revenue
 // trend — both read-only aggregate reports, not new business rules.
+//
+// Revenue figures (today + trend) exclude cancelled/returned orders, same
+// "net sold" convention as getAnalytics — a cancelled order was never paid
+// for and shouldn't inflate revenue just because it exists. The status
+// breakdown itself still counts every order regardless of status, to show
+// the honest full picture of what happened.
+const REVENUE_STATUS_MATCH = { status: { $nin: ["cancelled", "returned"] as OrderStatus[] } };
+
 export async function getDashboardSummary(req: AuthedRequest, res: Response) {
   const startOfToday = startOfDhakaDay(new Date());
 
@@ -35,14 +43,14 @@ export async function getDashboardSummary(req: AuthedRequest, res: Response) {
 
   const [todayAgg, pendingOrders, needsAttentionCount, statusAgg, trendAgg, totalProducts, totalOrders] = await Promise.all([
     Order.aggregate([
-      { $match: { createdAt: { $gte: startOfToday } } },
+      { $match: { createdAt: { $gte: startOfToday }, ...REVENUE_STATUS_MATCH } },
       { $group: { _id: null, count: { $sum: 1 }, revenue: { $sum: "$total" } } },
     ]),
     Order.countDocuments({ status: "pending" }),
     Product.countDocuments({ $or: NEEDS_ATTENTION_FILTER.$or }),
     Order.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
     Order.aggregate([
-      { $match: { createdAt: { $gte: trendStart } } },
+      { $match: { createdAt: { $gte: trendStart }, ...REVENUE_STATUS_MATCH } },
       {
         $group: {
           _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: DHAKA_TIMEZONE } },
