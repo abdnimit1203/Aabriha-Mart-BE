@@ -13,6 +13,7 @@ interface CreateStockIntakeBody {
   unitCost: number;
   note?: string;
   intakeDate: string;
+  image?: string;
 }
 
 function variantLabel(variant: IVariant): string {
@@ -20,7 +21,7 @@ function variantLabel(variant: IVariant): string {
 }
 
 export async function createStockIntake(req: AuthedRequest, res: Response) {
-  const { product: productId, variantId, supplier, quantity, unitCost, note, intakeDate } = req.body as CreateStockIntakeBody;
+  const { product: productId, variantId, supplier, quantity, unitCost, note, intakeDate, image } = req.body as CreateStockIntakeBody;
 
   if (!supplier?.trim()) throw new HttpError(400, "Supplier is required.");
   if (!Number.isFinite(quantity) || quantity <= 0) throw new HttpError(400, "Quantity must be a positive number.");
@@ -50,6 +51,7 @@ export async function createStockIntake(req: AuthedRequest, res: Response) {
     unitCost,
     note: note?.trim() || undefined,
     intakeDate: new Date(intakeDate),
+    image: image || undefined,
     recordedBy: req.userId,
   });
 
