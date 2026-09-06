@@ -19,6 +19,7 @@ import { notificationSettingsRoutes } from "./routes/notificationSettingsRoutes"
 import { dashboardRoutes } from "./routes/dashboardRoutes";
 import { userRoutes } from "./routes/userRoutes";
 import { analyticsRoutes } from "./routes/analyticsRoutes";
+import { stockIntakeRoutes } from "./routes/stockIntakeRoutes";
 
 export const app = express();
 
@@ -74,6 +75,7 @@ app.use("/api/admin/notification-settings", notificationSettingsRoutes);
 app.use("/api/admin/dashboard", dashboardRoutes);
 app.use("/api/admin/users", userRoutes);
 app.use("/api/admin/analytics", analyticsRoutes);
+app.use("/api/stock-intakes", stockIntakeRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
