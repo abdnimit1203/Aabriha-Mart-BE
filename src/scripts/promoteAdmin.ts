@@ -21,7 +21,7 @@ async function promote() {
     process.exit(1);
   }
 
-  console.log(`Promoted ${user.email} (${user.username}) to super_admin.`);
+  console.log(`Promoted ${user.email} (${user.name}) to super_admin.`);
   process.exit(0);
 }
 

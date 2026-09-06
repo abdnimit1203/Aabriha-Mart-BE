@@ -11,7 +11,10 @@ export interface IAddress {
 
 export interface IUser {
   firebaseUid: string;
-  username: string;
+  // A plain display name — not unique, not a login handle, not validated
+  // beyond non-empty. Nothing in the app looks a user up by this or
+  // depends on it being distinct from anyone else's.
+  name: string;
   email: string;
   emailVerified: boolean;
   // Collected at signup for email/password accounts; Google sign-in defers
@@ -39,7 +42,7 @@ const addressSchema = new Schema<IAddress>(
 const userSchema = new Schema<IUser>(
   {
     firebaseUid: { type: String, required: true, unique: true },
-    username: { type: String, required: true, unique: true, trim: true },
+    name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     emailVerified: { type: Boolean, default: false },
     phone: { type: String, default: "" },

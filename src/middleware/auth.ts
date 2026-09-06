@@ -18,6 +18,9 @@ export interface FirebaseAuthedRequest extends Request {
   firebaseUid?: string;
   firebaseEmail?: string;
   firebaseEmailVerified?: boolean;
+  // Only populated for providers that supply it (Google sign-in carries the
+  // account's real display name; plain email/password sign-up never does).
+  firebaseName?: string;
 }
 
 async function verifyToken(req: Request) {
@@ -39,6 +42,7 @@ export async function verifyFirebaseToken(req: FirebaseAuthedRequest, res: Respo
   req.firebaseUid = decoded.uid;
   req.firebaseEmail = decoded.email;
   req.firebaseEmailVerified = Boolean(decoded.email_verified);
+  req.firebaseName = typeof decoded.name === "string" ? decoded.name : undefined;
   next();
 }
 

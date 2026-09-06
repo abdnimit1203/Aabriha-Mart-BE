@@ -11,7 +11,7 @@ export async function listCustomers(req: AuthedRequest, res: Response) {
   const filter: Record<string, unknown> = { role: "customer", isDeleted: false };
   if (search) {
     const or: Record<string, unknown>[] = [
-      { username: { $regex: search, $options: "i" } },
+      { name: { $regex: search, $options: "i" } },
       { email: { $regex: search, $options: "i" } },
       { phone: { $regex: search, $options: "i" } },
     ];
@@ -25,7 +25,7 @@ export async function listCustomers(req: AuthedRequest, res: Response) {
 
   const total = await User.countDocuments(filter);
   const customers = await User.find(filter)
-    .select("username email phone profileImage createdAt")
+    .select("name email phone profileImage createdAt")
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limitNum);
@@ -51,7 +51,7 @@ export async function listCustomers(req: AuthedRequest, res: Response) {
     const s = statsById.get(String(c._id));
     return {
       _id: c._id,
-      username: c.username,
+      name: c.name,
       email: c.email,
       phone: c.phone,
       profileImage: c.profileImage,
@@ -67,7 +67,7 @@ export async function listCustomers(req: AuthedRequest, res: Response) {
 
 export async function listModerators(req: AuthedRequest, res: Response) {
   const moderators = await User.find({ role: { $in: ["super_admin", "order_manager"] }, isDeleted: false })
-    .select("username email phone role createdAt")
+    .select("name email phone role createdAt")
     .sort({ createdAt: -1 });
   res.json({ moderators });
 }
@@ -90,7 +90,7 @@ export async function updateUserRole(req: AuthedRequest, res: Response) {
   }
 
   const user = await User.findOneAndUpdate({ _id: req.params.id, isDeleted: false }, { role }, { new: true }).select(
-    "username email phone role createdAt"
+    "name email phone role createdAt"
   );
   if (!user) throw new HttpError(404, "User not found.");
 

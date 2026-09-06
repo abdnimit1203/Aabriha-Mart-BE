@@ -70,7 +70,7 @@ export async function listStockIntakes(req: AuthedRequest, res: Response) {
 
   const [total, intakes] = await Promise.all([
     StockIntake.countDocuments(filter),
-    StockIntake.find(filter).populate("recordedBy", "username").sort({ intakeDate: -1 }).skip(skip).limit(limitNum),
+    StockIntake.find(filter).populate("recordedBy", "name").sort({ intakeDate: -1 }).skip(skip).limit(limitNum),
   ]);
 
   res.json({ intakes, total, page: pageNum, limit: limitNum });
