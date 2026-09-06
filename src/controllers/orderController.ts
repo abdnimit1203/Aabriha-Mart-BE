@@ -53,16 +53,20 @@ export async function createStripeIntent(req: AuthedRequest, res: Response) {
 
 interface CreateOrderBody extends CheckoutBody {
   phone: string;
+  recipientName: string;
+  deliveryNote?: string;
   paymentMethod: PaymentMethod;
   transactionId?: string; // bKash/Nagad manual reference
   paymentIntentId?: string; // Stripe
 }
 
 export async function createOrder(req: AuthedRequest, res: Response) {
-  const { items, address: rawAddress, phone, paymentMethod, transactionId, paymentIntentId } = req.body as CreateOrderBody;
+  const { items, address: rawAddress, phone, recipientName, deliveryNote, paymentMethod, transactionId, paymentIntentId } =
+    req.body as CreateOrderBody;
   const address = requireAddress(rawAddress);
 
   if (!phone) throw new HttpError(400, "A phone number is required.");
+  if (!recipientName?.trim()) throw new HttpError(400, "A recipient name is required.");
 
   const pricing = await computeCheckoutPricing(items, address.district);
 
@@ -92,6 +96,8 @@ export async function createOrder(req: AuthedRequest, res: Response) {
     customer: req.userId,
     items: pricing.items,
     phone,
+    recipientName: recipientName.trim(),
+    deliveryNote: deliveryNote?.trim() || undefined,
     deliveryAddress: address,
     deliveryZone: pricing.deliveryZone,
     subtotal: pricing.subtotal,
@@ -105,7 +111,7 @@ export async function createOrder(req: AuthedRequest, res: Response) {
   });
 
   await decrementStockForItems(pricing.items);
-  const customer = await User.findByIdAndUpdate(req.userId, { defaultAddress: address }, { new: false }).select("username");
+  const customer = await User.findByIdAndUpdate(req.userId, { defaultAddress: address }, { new: false }).select("name");
 
   // Notifications are a side effect of a successfully created order — never
   // let a failure here (Mongo hiccup, Telegram down, etc.) affect the
@@ -122,7 +128,7 @@ export async function createOrder(req: AuthedRequest, res: Response) {
     waitUntil(notifyPaymentSubmitted(order).catch((err) => console.error("[notifications] payment submitted:", err)));
   }
   waitUntil(
-    sendNewOrderTelegramAlert(order, customer?.username ?? "Customer").catch((err) =>
+    sendNewOrderTelegramAlert(order, order.recipientName ?? customer?.name ?? "Customer").catch((err) =>
       console.error("[telegram] new order:", err)
     )
   );
@@ -186,7 +192,7 @@ export async function listAllOrders(req: AuthedRequest, res: Response) {
   // confusingly as the admin filters the list.
   const [total, orders, closedCount, allOrdersCount] = await Promise.all([
     Order.countDocuments(filter),
-    Order.find(filter).populate("customer", "username email phone").sort({ createdAt: -1 }).skip(skip).limit(limitNum),
+    Order.find(filter).populate("customer", "name email phone").sort({ createdAt: -1 }).skip(skip).limit(limitNum),
     Order.countDocuments({ status: { $in: CLOSED_STATUSES } }),
     Order.countDocuments({}),
   ]);
@@ -202,8 +208,28 @@ export async function listAllOrders(req: AuthedRequest, res: Response) {
 }
 
 export async function getOrderAdmin(req: AuthedRequest, res: Response) {
-  const order = await Order.findById(req.params.id).populate("customer", "username email phone");
+  const order = await Order.findById(req.params.id).populate("customer", "name email phone");
   if (!order) throw new HttpError(404, "Order not found.");
+  res.json(order);
+}
+
+// Bookkeeping only — see IOrder.vatAmount's comment in the model. Kept as
+// its own endpoint (rather than folded into updateOrderStatus) specifically
+// so it can be gated to Super Admin only at the route level, without
+// touching updateOrderStatus's existing super_admin+order_manager gating.
+export async function updateOrderVat(req: AuthedRequest, res: Response) {
+  const { vatAmount } = req.body as { vatAmount?: number | null };
+
+  if (vatAmount !== null && vatAmount !== undefined && (!Number.isFinite(vatAmount) || vatAmount < 0)) {
+    throw new HttpError(400, "VAT amount must be zero or more.");
+  }
+
+  const order = await Order.findById(req.params.id);
+  if (!order) throw new HttpError(404, "Order not found.");
+
+  order.vatAmount = vatAmount === null ? undefined : vatAmount;
+  await order.save();
+  await order.populate("customer", "name email phone");
   res.json(order);
 }
 
@@ -249,7 +275,7 @@ export async function updateOrderStatus(req: AuthedRequest, res: Response) {
   // Admin responses populate customer (see getOrderAdmin) — without this the
   // client overwrites a populated order in state with one where `customer`
   // is a bare id, and renders it as "Deleted user" until the next refetch.
-  await order.populate("customer", "username email phone");
+  await order.populate("customer", "name email phone");
   res.json(order);
 }
 
@@ -271,6 +297,6 @@ export async function updateOrderPayment(req: AuthedRequest, res: Response) {
 
   // See updateOrderStatus above — admin responses populate customer so the
   // client doesn't clobber the populated order already in state.
-  await order.populate("customer", "username email phone");
+  await order.populate("customer", "name email phone");
   res.json(order);
 }

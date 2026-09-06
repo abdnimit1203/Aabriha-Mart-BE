@@ -114,6 +114,22 @@ function buildOrderUrl(orderId: unknown): string | null {
   }
 }
 
+// Telegram's legacy "Markdown" parse_mode treats a lone, unescaped _ * ` or
+// [ anywhere in the text as the start of an entity (italics/bold/code/link)
+// — with no matching close, the whole sendMessage call is rejected outright
+// ("can't find end of the entity..."), not just that one character silently
+// dropped. customerName is the one piece of free text interpolated into
+// this message (the checkout-time recipientName, or the account's own name
+// as a fallback for orders placed before recipientName existed — either way,
+// freely typed, no character restrictions) — order code/total/district etc.
+// are all generated or from a fixed list, never free text. Legacy Markdown
+// does support backslash-escaping these four characters specifically
+// (unlike most of MarkdownV2's larger escape set), so this is enough
+// without switching parse modes.
+function escapeMarkdown(text: string): string {
+  return text.replace(/[_*`[]/g, "\\$&");
+}
+
 function formatNewOrderMessage(order: IOrder & { _id: unknown }, customerName: string): string {
   const orderCode = String(order._id).slice(-8).toUpperCase();
 
@@ -121,7 +137,7 @@ function formatNewOrderMessage(order: IOrder & { _id: unknown }, customerName: s
     "🛒 *NEW ORDER*",
     "",
     `Order: #${orderCode}`,
-    `Customer: ${customerName}`,
+    `Customer: ${escapeMarkdown(customerName)}`,
     `Items: ${order.items.length}`,
     `Total: ৳${order.total.toLocaleString()}`,
     `Delivery: ৳${order.deliveryCharge.toLocaleString()}`,

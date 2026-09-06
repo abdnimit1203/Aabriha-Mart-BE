@@ -58,12 +58,28 @@ export interface IOrder {
   customer: Types.ObjectId;
   items: IOrderItem[];
   phone: string; // re-confirmed at checkout regardless of profile
+  // Same idea as phone — collected fresh at checkout (never trusted from the
+  // profile), since the person receiving a delivery isn't always the exact
+  // name on the account. Required going forward (createOrder validates it),
+  // but optional on the type since orders placed before this shipped simply
+  // don't have it — the admin UI falls back to the customer's account name for those.
+  recipientName?: string;
+  // Freeform, always optional — e.g. "leave with security guard", "call
+  // before arriving". Never validated/required, unlike recipientName/phone.
+  deliveryNote?: string;
   deliveryAddress: IAddress;
   deliveryZone: "inside_dhaka" | "outside_dhaka";
   subtotal: number;
   discount: number;
   deliveryCharge: number; // auto-computed, admin-overridable
   total: number;
+  // Bookkeeping only — Super Admin enters this manually per order for their
+  // own tax records. Never computed from a rate (none is configured
+  // anywhere in this app) and never affects `total`, which stays exactly
+  // what the customer was actually charged. A plain stored number is
+  // automatically a point-in-time snapshot: nothing ever recalculates it
+  // from a live rate, so it can't drift if tax rules change later.
+  vatAmount?: number;
   status: OrderStatus;
   statusHistory: IOrderStatusEvent[];
   // Admin-entered once the order actually ships — both optional, shown to
@@ -123,12 +139,15 @@ const orderSchema = new Schema<IOrder>(
     customer: { type: Schema.Types.ObjectId, ref: "User", required: true },
     items: { type: [orderItemSchema], required: true, validate: (v: unknown[]) => v.length > 0 },
     phone: { type: String, required: true },
+    recipientName: { type: String },
+    deliveryNote: { type: String },
     deliveryAddress: { type: addressSchema, required: true },
     deliveryZone: { type: String, enum: ["inside_dhaka", "outside_dhaka"], required: true },
     subtotal: { type: Number, required: true, min: 0 },
     discount: { type: Number, default: 0, min: 0 },
     deliveryCharge: { type: Number, required: true, min: 0 },
     total: { type: Number, required: true, min: 0 },
+    vatAmount: { type: Number, min: 0 },
     status: {
       type: String,
       enum: ["pending", "confirmed", "processing", "packed", "shipped", "out_for_delivery", "delivered", "cancelled", "returned"],
