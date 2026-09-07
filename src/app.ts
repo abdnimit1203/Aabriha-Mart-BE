@@ -21,6 +21,9 @@ import { userRoutes } from "./routes/userRoutes";
 import { analyticsRoutes } from "./routes/analyticsRoutes";
 import { stockIntakeRoutes } from "./routes/stockIntakeRoutes";
 import { marketingSettingsRoutes } from "./routes/marketingSettingsRoutes";
+import { paymentSettingsRoutes } from "./routes/paymentSettingsRoutes";
+import { testimonialRoutes } from "./routes/testimonialRoutes";
+import { newsletterRoutes } from "./routes/newsletterRoutes";
 
 export const app = express();
 
@@ -78,6 +81,9 @@ app.use("/api/admin/users", userRoutes);
 app.use("/api/admin/analytics", analyticsRoutes);
 app.use("/api/stock-intakes", stockIntakeRoutes);
 app.use("/api/marketing-settings", marketingSettingsRoutes);
+app.use("/api/payment-settings", paymentSettingsRoutes);
+app.use("/api/testimonials", testimonialRoutes);
+app.use("/api/newsletter", newsletterRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
