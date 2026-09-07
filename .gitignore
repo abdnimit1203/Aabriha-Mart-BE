@@ -6,3 +6,5 @@ dist/
 api/*.js
 api/*.js.map
 api/*.d.ts
+
+.vercel

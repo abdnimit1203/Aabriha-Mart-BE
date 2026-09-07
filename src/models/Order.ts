@@ -90,6 +90,10 @@ export interface IOrder {
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   paymentTransactionId?: string; // bKash/Nagad manual reference
+  // The bKash/Nagad number the customer actually sent from — distinct from
+  // `phone` (the delivery contact number), which isn't always the same
+  // number the payment app is registered to.
+  paymentSenderNumber?: string;
   stripePaymentIntentId?: string;
   refundAmount?: number;
   refundReference?: string;
@@ -160,6 +164,7 @@ const orderSchema = new Schema<IOrder>(
     paymentMethod: { type: String, enum: ["cod", "bkash", "nagad", "stripe"], required: true },
     paymentStatus: { type: String, enum: ["unpaid", "pending_verification", "paid", "refunded"], default: "unpaid" },
     paymentTransactionId: { type: String },
+    paymentSenderNumber: { type: String },
     stripePaymentIntentId: { type: String },
     refundAmount: { type: Number, min: 0 },
     refundReference: { type: String },

@@ -12,6 +12,7 @@ import {
   restoreStockForItems,
   CheckoutItemInput,
 } from "../services/checkoutPricing";
+import { verifyPayment } from "../services/payments";
 import { notifyNewOrder, notifyPaymentSubmitted, notifyOrderCancelled, notifyOrderReturned } from "../services/notifications/notificationService";
 import { sendNewOrderTelegramAlert } from "../services/notifications/telegramService";
 
@@ -57,12 +58,22 @@ interface CreateOrderBody extends CheckoutBody {
   deliveryNote?: string;
   paymentMethod: PaymentMethod;
   transactionId?: string; // bKash/Nagad manual reference
+  senderNumber?: string; // bKash/Nagad number the customer paid from
   paymentIntentId?: string; // Stripe
 }
 
 export async function createOrder(req: AuthedRequest, res: Response) {
-  const { items, address: rawAddress, phone, recipientName, deliveryNote, paymentMethod, transactionId, paymentIntentId } =
-    req.body as CreateOrderBody;
+  const {
+    items,
+    address: rawAddress,
+    phone,
+    recipientName,
+    deliveryNote,
+    paymentMethod,
+    transactionId,
+    senderNumber,
+    paymentIntentId,
+  } = req.body as CreateOrderBody;
   const address = requireAddress(rawAddress);
 
   if (!phone) throw new HttpError(400, "A phone number is required.");
@@ -70,27 +81,12 @@ export async function createOrder(req: AuthedRequest, res: Response) {
 
   const pricing = await computeCheckoutPricing(items, address.district);
 
-  let paymentStatus: "unpaid" | "pending_verification" | "paid" = "unpaid";
-  let stripePaymentIntentId: string | undefined;
-
-  if (paymentMethod === "bkash" || paymentMethod === "nagad") {
-    if (!transactionId) throw new HttpError(400, "Enter the transaction ID from your payment.");
-    paymentStatus = "pending_verification";
-  } else if (paymentMethod === "stripe") {
-    if (!paymentIntentId) throw new HttpError(400, "Missing payment confirmation.");
-    // Never trust the client's claim that payment succeeded — re-fetch the
-    // PaymentIntent from Stripe and check it ourselves, amount included, so
-    // a tampered request can't create a "paid" order for less than it owes.
-    const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
-    if (intent.status !== "succeeded") {
-      throw new HttpError(402, "Payment has not been completed.");
-    }
-    if (intent.amount !== Math.round(pricing.total * 100)) {
-      throw new HttpError(409, "Payment amount does not match the current order total.");
-    }
-    paymentStatus = "paid";
-    stripePaymentIntentId = paymentIntentId;
-  }
+  const verification = await verifyPayment(paymentMethod, {
+    transactionId,
+    senderNumber,
+    paymentIntentId,
+    totalAmount: pricing.total,
+  });
 
   const order = await Order.create({
     customer: req.userId,
@@ -105,9 +101,10 @@ export async function createOrder(req: AuthedRequest, res: Response) {
     total: pricing.total,
     statusHistory: [{ status: "pending", at: new Date() }],
     paymentMethod,
-    paymentStatus,
-    paymentTransactionId: transactionId,
-    stripePaymentIntentId,
+    paymentStatus: verification.paymentStatus,
+    paymentTransactionId: verification.paymentTransactionId,
+    paymentSenderNumber: verification.paymentSenderNumber,
+    stripePaymentIntentId: verification.stripePaymentIntentId,
   });
 
   await decrementStockForItems(pricing.items);
