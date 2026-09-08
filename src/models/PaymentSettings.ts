@@ -10,6 +10,9 @@ export interface IPaymentSettings {
   bkashQrImage?: string;
   nagadEnabled: boolean;
   nagadQrImage?: string;
+  // No QR image — card payments go through Stripe's own embedded form, not
+  // a scan-to-pay flow, so this is just an on/off switch.
+  stripeEnabled: boolean;
 }
 
 const paymentSettingsSchema = new Schema<IPaymentSettings>(
@@ -18,6 +21,7 @@ const paymentSettingsSchema = new Schema<IPaymentSettings>(
     bkashQrImage: { type: String },
     nagadEnabled: { type: Boolean, default: true },
     nagadQrImage: { type: String },
+    stripeEnabled: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
