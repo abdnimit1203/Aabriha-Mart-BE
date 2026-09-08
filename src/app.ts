@@ -22,6 +22,7 @@ import { analyticsRoutes } from "./routes/analyticsRoutes";
 import { stockIntakeRoutes } from "./routes/stockIntakeRoutes";
 import { marketingSettingsRoutes } from "./routes/marketingSettingsRoutes";
 import { paymentSettingsRoutes } from "./routes/paymentSettingsRoutes";
+import { themeSettingsRoutes } from "./routes/themeSettingsRoutes";
 import { testimonialRoutes } from "./routes/testimonialRoutes";
 import { newsletterRoutes } from "./routes/newsletterRoutes";
 
@@ -82,6 +83,7 @@ app.use("/api/admin/analytics", analyticsRoutes);
 app.use("/api/stock-intakes", stockIntakeRoutes);
 app.use("/api/marketing-settings", marketingSettingsRoutes);
 app.use("/api/payment-settings", paymentSettingsRoutes);
+app.use("/api/theme-settings", themeSettingsRoutes);
 app.use("/api/testimonials", testimonialRoutes);
 app.use("/api/newsletter", newsletterRoutes);
 
