@@ -4,6 +4,7 @@ import {
   listProducts,
   getProduct,
   getPopularProducts,
+  getPriceRange,
   createProduct,
   updateProduct,
   deleteProduct,
@@ -12,9 +13,11 @@ import {
 
 export const productRoutes = Router();
 
-// Public: storefront browsing. /popular must come before the /:id catch-all.
+// Public: storefront browsing. /popular and /price-range must come before
+// the /:id catch-all.
 productRoutes.get("/", listProducts);
 productRoutes.get("/popular", getPopularProducts);
+productRoutes.get("/price-range", getPriceRange);
 productRoutes.get("/:id", getProduct);
 
 productRoutes.post("/", requireAuth, requireRole("super_admin"), createProduct);

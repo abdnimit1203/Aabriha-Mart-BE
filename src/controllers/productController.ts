@@ -22,10 +22,19 @@ function isObjectId(value: string): boolean {
 }
 
 export async function listProducts(req: Request, res: Response) {
-  const { category, status, search, inStock, onSale, stockStatus, sort = "newest", page = "1", limit = "20" } = req.query as Record<
-    string,
-    string
-  >;
+  const {
+    category,
+    status,
+    search,
+    inStock,
+    onSale,
+    stockStatus,
+    minPrice,
+    maxPrice,
+    sort = "newest",
+    page = "1",
+    limit = "20",
+  } = req.query as Record<string, string>;
 
   const filter: Record<string, unknown> = {};
   // Comma-separated ids so a parent category page can include its children's products.
@@ -45,9 +54,6 @@ export async function listProducts(req: Request, res: Response) {
   if (inStock === "true") {
     filter.$or = IN_STOCK_FILTER.$or;
   }
-  if (onSale === "true") {
-    filter.$expr = ON_SALE_FILTER.$expr;
-  }
   // Admin Inventory/Products lists only — the storefront never passes this,
   // so there's no real risk of colliding with inStock's $or above in practice.
   if (stockStatus === "needs_attention") {
@@ -62,6 +68,27 @@ export async function listProducts(req: Request, res: Response) {
     filter.$and = [{ $or: NEEDS_ATTENTION_FILTER.$or }, { $nor: OUT_OF_STOCK_FILTER.$nor }];
   } else if (stockStatus === "in_stock") {
     filter.$or = IN_STOCK_FILTER.$or;
+  }
+
+  // onSale and the price range both need $expr (effective price is derived,
+  // not a plain field) — collected into one list and $and-ed together below
+  // rather than each separately assigning `filter.$expr`, which would let
+  // the second one silently clobber the first whenever both are active
+  // (e.g. "on-sale items under ৳500").
+  const exprConditions: Record<string, unknown>[] = [];
+  if (onSale === "true") exprConditions.push(ON_SALE_FILTER.$expr);
+  const min = minPrice !== undefined ? Number(minPrice) : undefined;
+  const max = maxPrice !== undefined ? Number(maxPrice) : undefined;
+  if (Number.isFinite(min) || Number.isFinite(max)) {
+    const range: Record<string, unknown> = {};
+    if (Number.isFinite(min)) range.$gte = [EFFECTIVE_PRICE_EXPR, min];
+    if (Number.isFinite(max)) range.$lte = [EFFECTIVE_PRICE_EXPR, max];
+    exprConditions.push(...Object.entries(range).map(([op, args]) => ({ [op]: args })));
+  }
+  if (exprConditions.length === 1) {
+    filter.$expr = exprConditions[0];
+  } else if (exprConditions.length > 1) {
+    filter.$expr = { $and: exprConditions };
   }
 
   const pageNum = Math.max(1, Number(page));
@@ -126,6 +153,21 @@ export async function getPopularProducts(req: Request, res: Response) {
   const ordered = rankedIds.map((id) => byId.get(String(id))).filter(Boolean).slice(0, limit);
 
   res.json({ products: ordered });
+}
+
+// The slider's own track bounds — deliberately over the *whole* active
+// catalog, ignoring category/search/etc, so the track itself doesn't jump
+// around as other filters change; only which products match moves.
+export async function getPriceRange(req: Request, res: Response) {
+  // The slider's floor is always ৳0 by convention (customers expect "under
+  // ৳X" to mean from zero, not from whatever the cheapest item happens to
+  // cost) — only the ceiling is genuinely derived from the catalog.
+  const [result] = await Product.aggregate([
+    { $match: { status: "active" } },
+    { $addFields: { effectivePrice: EFFECTIVE_PRICE_EXPR } },
+    { $group: { _id: null, max: { $max: "$effectivePrice" } } },
+  ]);
+  res.json({ min: 0, max: result?.max ?? 0 });
 }
 
 export async function getProduct(req: Request, res: Response) {
