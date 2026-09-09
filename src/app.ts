@@ -3,7 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { env } from "./config/env";
-import { connectToDatabase } from "./config/db";
+import { connectToDatabase, ensureDatabaseConnection } from "./config/db";
 import { notFoundHandler, errorHandler } from "./middleware/errorHandler";
 import { generalApiLimiter } from "./middleware/rateLimit";
 import { categoryRoutes } from "./routes/categoryRoutes";
@@ -64,6 +64,7 @@ app.use(cookieParser());
 
 app.get("/health", (req, res) => res.json({ status: "ok" }));
 
+app.use("/api", ensureDatabaseConnection);
 app.use("/api", generalApiLimiter);
 
 app.use("/api/categories", categoryRoutes);
