@@ -9,6 +9,7 @@ import { generalApiLimiter } from "./middleware/rateLimit";
 import { categoryRoutes } from "./routes/categoryRoutes";
 import { productRoutes } from "./routes/productRoutes";
 import { deliveryRateRoutes } from "./routes/deliveryRateRoutes";
+import { storeContactSettingsRoutes } from "./routes/storeContactSettingsRoutes";
 import { authRoutes } from "./routes/authRoutes";
 import { uploadRoutes } from "./routes/uploadRoutes";
 import { orderRoutes } from "./routes/orderRoutes";
@@ -87,6 +88,7 @@ app.use("/api/marketing-settings", marketingSettingsRoutes);
 app.use("/api/payment-settings", paymentSettingsRoutes);
 app.use("/api/theme-settings", themeSettingsRoutes);
 app.use("/api/delivery-rates", deliveryRateRoutes);
+app.use("/api/store-contact", storeContactSettingsRoutes);
 app.use("/api/testimonials", testimonialRoutes);
 app.use("/api/newsletter", newsletterRoutes);
 
