@@ -15,6 +15,12 @@ export interface IHeroBanner {
   desktopImage: string;
   mobileImage?: string;
   objectPosition?: string;
+  // Where the headline sits on desktop. "none" = the image already carries
+  // its own text (a designed flyer), so the whole slide becomes one link.
+  textPosition: "left" | "right" | "none";
+  // Small label above the title. Empty string hides it.
+  badgeEn: string;
+  badgeBn: string;
   isActive: boolean;
   sortOrder: number;
 }
@@ -31,6 +37,11 @@ const heroBannerSchema = new Schema<IHeroBanner>(
     desktopImage: { type: String, required: true },
     mobileImage: { type: String },
     objectPosition: { type: String },
+    textPosition: { type: String, enum: ["left", "right", "none"], default: "left" },
+    // Defaults keep existing banners looking exactly as before (they all
+    // showed "New Arrivals"); an owner can now change or clear it.
+    badgeEn: { type: String, default: "New Arrivals", trim: true },
+    badgeBn: { type: String, default: "নতুন এসেছে", trim: true },
     isActive: { type: Boolean, default: true },
     sortOrder: { type: Number, default: 0 },
   },
