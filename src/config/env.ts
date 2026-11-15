@@ -58,6 +58,10 @@ export const env = {
     // notificationSettingsController).
     botToken: process.env.TELEGRAM_BOT_TOKEN ?? "",
   },
+  // Shared secret for telling the storefront to drop a cached value (theme
+  // colour today). Optional: when unset, the storefront just waits for its
+  // own time-based revalidation instead.
+  revalidateSecret: process.env.REVALIDATE_SECRET?.trim() ?? "",
   isVercel: Boolean(process.env.VERCEL),
   rateLimit: {
     windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000),
