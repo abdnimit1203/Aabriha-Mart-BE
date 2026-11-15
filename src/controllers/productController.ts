@@ -12,6 +12,7 @@ import {
   OUT_OF_STOCK_FILTER,
 } from "../models/Product";
 import { HttpError } from "../middleware/errorHandler";
+import { AuthedRequest } from "../middleware/auth";
 import { notifyStockCrossing } from "../services/notifications/notificationService";
 import { Order } from "../models/Order";
 
@@ -21,10 +22,20 @@ function isObjectId(value: string): boolean {
   return Types.ObjectId.isValid(value);
 }
 
+// Inactive products exist for admins only. The storefront must never see
+// one, no matter what query params it sends — so the rule lives here, on
+// the server, rather than relying on every storefront fetcher remembering
+// to pass ?status=active.
+function isAdminRequest(req: Request): boolean {
+  const role = (req as AuthedRequest).userRole;
+  return role === "super_admin" || role === "order_manager";
+}
+
 export async function listProducts(req: Request, res: Response) {
   const {
     category,
     status,
+    ids,
     search,
     inStock,
     onSale,
@@ -49,7 +60,20 @@ export async function listProducts(req: Request, res: Response) {
       filter.category = ids.length > 1 ? { $in: ids } : ids[0];
     }
   }
-  if (status) filter.status = status;
+  // Explicit id list — the cart uses this to re-check its saved lines
+  // against the live catalog (deactivated / deleted products drop out).
+  if (ids) {
+    const idList = ids
+      .split(",")
+      .filter((id) => isObjectId(id))
+      .map((id) => new Types.ObjectId(id));
+    filter._id = { $in: idList };
+  }
+  if (isAdminRequest(req)) {
+    if (status) filter.status = status;
+  } else {
+    filter.status = "active";
+  }
   if (search) filter.name = { $regex: search, $options: "i" };
   if (inStock === "true") {
     filter.$or = IN_STOCK_FILTER.$or;
@@ -129,6 +153,13 @@ export async function listProducts(req: Request, res: Response) {
   res.json({ products, total, page: pageNum, limit: limitNum });
 }
 
+interface PopularCacheEntry {
+  expiresAt: number;
+  data: { products: unknown[] };
+}
+const popularCache = new Map<number, PopularCacheEntry>();
+const POPULAR_CACHE_TTL_MS = 5 * 60 * 1000; // 5-minute freshness window
+
 // Ranked by real units sold (summed across each order's line items), not a
 // fake "featured" flag or an arbitrary limit — the only honest definition of
 // "popular" this app has data for. Cancelled orders never fulfilled, so they
@@ -138,6 +169,15 @@ export async function listProducts(req: Request, res: Response) {
 // expected answer for a brand-new catalog.
 export async function getPopularProducts(req: Request, res: Response) {
   const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 8));
+
+  // Vercel Edge Cache: 10 minutes fresh on CDN, 5 minutes stale-while-revalidate.
+  // Shared across all incoming requests at the Vercel Edge network layer.
+  res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=300");
+
+  const cached = popularCache.get(limit);
+  if (cached && cached.expiresAt > Date.now()) {
+    return res.json(cached.data);
+  }
 
   const ranked = await Order.aggregate([
     { $match: { status: { $ne: "cancelled" } } },
@@ -152,7 +192,10 @@ export async function getPopularProducts(req: Request, res: Response) {
   const byId = new Map(products.map((p) => [String(p._id), p]));
   const ordered = rankedIds.map((id) => byId.get(String(id))).filter(Boolean).slice(0, limit);
 
-  res.json({ products: ordered });
+  const payload = { products: ordered };
+  popularCache.set(limit, { expiresAt: Date.now() + POPULAR_CACHE_TTL_MS, data: payload });
+
+  res.json(payload);
 }
 
 // The slider's own track bounds — deliberately over the *whole* active
@@ -174,7 +217,11 @@ export async function getProduct(req: Request, res: Response) {
   const id = String(req.params.id);
   const query = isObjectId(id) ? { _id: id } : { slug: id };
   const product = await Product.findOne(query).populate("category", "name slug");
-  if (!product) throw new HttpError(404, "Product not found.");
+  // 404 (not 403) for a deactivated product: to a shopper, a shared link or
+  // an old search result should behave exactly like a product that's gone.
+  if (!product || (product.status !== "active" && !isAdminRequest(req))) {
+    throw new HttpError(404, "Product not found.");
+  }
   res.json(product);
 }
 

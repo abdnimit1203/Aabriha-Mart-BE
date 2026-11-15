@@ -58,6 +58,22 @@ export async function requireAuth(req: AuthedRequest, res: Response, next: NextF
   next();
 }
 
+// Like requireAuth, but never rejects: a valid admin token upgrades the
+// request (so admin screens can see inactive products through the same
+// public endpoints the storefront uses), and no token / a bad token simply
+// leaves the request anonymous. Handlers decide what anonymous callers get.
+export async function optionalAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+  const decoded = await verifyToken(req);
+  if (decoded) {
+    const user = await User.findOne({ firebaseUid: decoded.uid, isDeleted: false });
+    if (user) {
+      req.userId = String(user._id);
+      req.userRole = user.role;
+    }
+  }
+  next();
+}
+
 export function requireRole(...roles: Array<"customer" | AdminRole>) {
   return (req: AuthedRequest, res: Response, next: NextFunction) => {
     if (!req.userRole || !roles.includes(req.userRole)) {
