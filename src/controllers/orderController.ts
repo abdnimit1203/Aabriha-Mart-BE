@@ -236,36 +236,49 @@ export async function updateOrderStatus(req: AuthedRequest, res: Response) {
     courierName?: string;
     trackingNumber?: string;
   };
-  const order = await Order.findById(req.params.id);
+  let order = await Order.findById(req.params.id);
   if (!order) throw new HttpError(404, "Order not found.");
 
   if (status !== order.status && !NEXT_STATUSES[order.status].includes(status)) {
     throw new HttpError(400, `Cannot move an order from "${order.status}" to "${status}".`);
   }
 
-  // Restore stock only on the transition into a restocking status — moving
-  // between cancelled and returned (both already restocked) must not
-  // double-credit inventory.
-  if (RESTOCKING_STATUSES.includes(status) && !RESTOCKING_STATUSES.includes(order.status)) {
-    await restoreStockForItems(order.items);
-  }
-
   // Courier details can be set/updated independently of an actual status
   // change (the same endpoint, called with status left unchanged) — only a
-  // genuine transition gets a new timeline entry.
-  if (status !== order.status) {
-    order.statusHistory.push({ status, at: new Date() });
+  // genuine transition gets a timeline entry, a restock and a notification.
+  const previousStatus = order.status;
+  const transitioned = status !== previousStatus;
+  if (transitioned) {
+    // Claim the transition atomically: the write only matches while the
+    // order is still in the status we just read. Without this, concurrent
+    // requests (double-click, retries, two admins) all read the same
+    // "pending" order and each restored stock, inflating inventory.
+    const claimed = await Order.findOneAndUpdate(
+      { _id: order._id, status: previousStatus },
+      { $set: { status }, $push: { statusHistory: { status, at: new Date() } } },
+      { new: true }
+    );
+    if (!claimed) {
+      throw new HttpError(409, "This order was just updated by someone else. Refresh and try again.");
+    }
+    order = claimed;
+
+    // Restore stock only on the transition into a restocking status — moving
+    // between cancelled and returned (both already restocked) must not
+    // double-credit inventory.
+    if (RESTOCKING_STATUSES.includes(status) && !RESTOCKING_STATUSES.includes(previousStatus)) {
+      await restoreStockForItems(order.items);
+    }
   }
+
   if (courierName !== undefined) order.courierName = courierName;
   if (trackingNumber !== undefined) order.trackingNumber = trackingNumber;
+  if (order.isModified()) await order.save();
 
-  order.status = status;
-  await order.save();
-
-  if (status === "cancelled") {
+  if (transitioned && status === "cancelled") {
     waitUntil(notifyOrderCancelled(order).catch((err) => console.error("[notifications] cancelled:", err)));
   }
-  if (status === "returned") {
+  if (transitioned && status === "returned") {
     waitUntil(notifyOrderReturned(order).catch((err) => console.error("[notifications] returned:", err)));
   }
 
