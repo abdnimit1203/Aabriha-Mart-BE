@@ -1,3 +1,4 @@
+import { safeSearchRegex } from "../lib/escapeRegex";
 import { Response } from "express";
 import { Types } from "mongoose";
 import { waitUntil } from "@vercel/functions";
@@ -5,6 +6,8 @@ import { Order, OrderStatus, PaymentMethod, PaymentStatus, NEXT_STATUSES } from 
 import { User, IAddress } from "../models/User";
 import { HttpError } from "../middleware/errorHandler";
 import { AuthedRequest } from "../middleware/auth";
+import { BlockedPhone } from "../models/BlockedPhone";
+import { normalizeBdPhone } from "../lib/bdPhone";
 import { stripe } from "../config/stripe";
 import {
   computeCheckoutPricing,
@@ -66,7 +69,7 @@ export async function createOrder(req: AuthedRequest, res: Response) {
   const {
     items,
     address: rawAddress,
-    phone,
+    phone: rawPhone,
     recipientName,
     deliveryNote,
     paymentMethod,
@@ -76,8 +79,20 @@ export async function createOrder(req: AuthedRequest, res: Response) {
   } = req.body as CreateOrderBody;
   const address = requireAddress(rawAddress);
 
-  if (!phone) throw new HttpError(400, "A phone number is required.");
+  if (!rawPhone) throw new HttpError(400, "A phone number is required.");
+  // Fake-order guard 1: only real BD mobile numbers, stored in one canonical
+  // form so the repeat-refusal check and the blocklist can match reliably.
+  const phone = normalizeBdPhone(rawPhone);
+  if (!phone) throw new HttpError(400, "Enter a valid Bangladeshi mobile number, e.g. 01712345678.");
   if (!recipientName?.trim()) throw new HttpError(400, "A recipient name is required.");
+  // Fake-order guard 2: blocked numbers can't use Cash on Delivery
+  // (prepaid methods stay open to them).
+  if (paymentMethod === "cod" && (await BlockedPhone.exists({ phone }))) {
+    throw new HttpError(
+      403,
+      "Cash on Delivery isn't available for this number. Please pay with bKash/Nagad, or contact us."
+    );
+  }
 
   const pricing = await computeCheckoutPricing(items, address.district);
 
@@ -175,7 +190,7 @@ export async function listAllOrders(req: AuthedRequest, res: Response) {
     filter.createdAt = createdAt;
   }
   if (search) {
-    const or: Record<string, unknown>[] = [{ phone: { $regex: search, $options: "i" } }];
+    const or: Record<string, unknown>[] = [{ phone: { $regex: safeSearchRegex(search), $options: "i" } }];
     if (Types.ObjectId.isValid(search)) or.push({ _id: search });
     filter.$or = or;
   }
@@ -194,8 +209,30 @@ export async function listAllOrders(req: AuthedRequest, res: Response) {
     Order.countDocuments({}),
   ]);
 
+  // Fake-order guard 3: flag each order whose phone has other orders that
+  // were cancelled or returned, or that is on the blocklist. Two small
+  // queries for the whole page, not one per row.
+  const phones = [...new Set(orders.map((o) => o.phone))];
+  const [refusals, blocked] = await Promise.all([
+    Order.aggregate<{ _id: string; ids: Types.ObjectId[] }>([
+      { $match: { phone: { $in: phones }, status: { $in: ["cancelled", "returned"] } } },
+      { $group: { _id: "$phone", ids: { $push: "$_id" } } },
+    ]),
+    BlockedPhone.find({ phone: { $in: phones } }).select("phone").lean(),
+  ]);
+  const refusalIdsByPhone = new Map(refusals.map((r) => [r._id, r.ids.map(String)]));
+  const blockedSet = new Set(blocked.map((b) => b.phone));
+  const ordersWithRisk = orders.map((o) => ({
+    ...o.toObject(),
+    risk: {
+      // Other orders only: this order's own cancellation isn't a warning about it.
+      pastRefusals: (refusalIdsByPhone.get(o.phone) ?? []).filter((id) => id !== String(o._id)).length,
+      blocked: blockedSet.has(o.phone),
+    },
+  }));
+
   res.json({
-    orders,
+    orders: ordersWithRisk,
     total,
     page: pageNum,
     limit: limitNum,

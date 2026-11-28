@@ -1,3 +1,4 @@
+import { safeSearchRegex } from "../lib/escapeRegex";
 import { Request, Response } from "express";
 import { Types } from "mongoose";
 import { waitUntil } from "@vercel/functions";
@@ -74,7 +75,7 @@ export async function listProducts(req: Request, res: Response) {
   } else {
     filter.status = "active";
   }
-  if (search) filter.name = { $regex: search, $options: "i" };
+  if (search) filter.name = { $regex: safeSearchRegex(search), $options: "i" };
   if (inStock === "true") {
     filter.$or = IN_STOCK_FILTER.$or;
   }

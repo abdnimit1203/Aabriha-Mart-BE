@@ -27,6 +27,7 @@ import { paymentSettingsRoutes } from "./routes/paymentSettingsRoutes";
 import { themeSettingsRoutes } from "./routes/themeSettingsRoutes";
 import { testimonialRoutes } from "./routes/testimonialRoutes";
 import { newsletterRoutes } from "./routes/newsletterRoutes";
+import { blockedPhoneRoutes } from "./routes/blockedPhoneRoutes";
 
 export const app = express();
 
@@ -91,6 +92,7 @@ app.use("/api/delivery-rates", deliveryRateRoutes);
 app.use("/api/store-contact", storeContactSettingsRoutes);
 app.use("/api/testimonials", testimonialRoutes);
 app.use("/api/newsletter", newsletterRoutes);
+app.use("/api/admin/blocked-phones", blockedPhoneRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

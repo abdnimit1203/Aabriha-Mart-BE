@@ -1,3 +1,4 @@
+import { safeSearchRegex } from "../lib/escapeRegex";
 import { Response } from "express";
 import { Types } from "mongoose";
 import { User } from "../models/User";
@@ -11,9 +12,9 @@ export async function listCustomers(req: AuthedRequest, res: Response) {
   const filter: Record<string, unknown> = { role: "customer", isDeleted: false };
   if (search) {
     const or: Record<string, unknown>[] = [
-      { name: { $regex: search, $options: "i" } },
-      { email: { $regex: search, $options: "i" } },
-      { phone: { $regex: search, $options: "i" } },
+      { name: { $regex: safeSearchRegex(search), $options: "i" } },
+      { email: { $regex: safeSearchRegex(search), $options: "i" } },
+      { phone: { $regex: safeSearchRegex(search), $options: "i" } },
     ];
     if (Types.ObjectId.isValid(search)) or.push({ _id: search });
     filter.$or = or;
