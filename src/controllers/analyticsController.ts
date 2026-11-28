@@ -35,7 +35,26 @@ interface ResolvedRange {
   rangeStart: Date;
   rangeEndExclusive: Date | null; // null = open-ended, up to now (the existing 7/30/90 behavior)
   days: number;
-  responseMeta: { range: "days" | "month"; days: number; month?: number; year?: number };
+  responseMeta: {
+    range: "days" | "month" | "custom";
+    days: number;
+    month?: number;
+    year?: number;
+    from?: string;
+    to?: string;
+  };
+}
+
+const MAX_CUSTOM_RANGE_DAYS = 366;
+
+// Midnight-Dhaka instant for a "YYYY-MM-DD" Dhaka calendar date, or null if
+// the string isn't a real date. Noon UTC is safely inside that Dhaka day.
+function startOfDhakaDate(value: unknown): Date | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y, m, d] = value.split("-").map(Number);
+  const noonUtc = new Date(Date.UTC(y, m - 1, d, 12));
+  if (noonUtc.getUTCMonth() !== m - 1 || noonUtc.getUTCDate() !== d) return null; // e.g. 2026-02-31
+  return startOfDhakaDay(noonUtc);
 }
 
 // Two ways to ask for a window: a rolling N-day count ending today (existing
@@ -43,6 +62,27 @@ interface ResolvedRange {
 // Both resolve to the same {rangeStart, rangeEndExclusive, days} shape so
 // every aggregation below stays a single code path regardless of mode.
 function resolveRange(req: AuthedRequest): ResolvedRange {
+  // Third mode: an explicit Dhaka date range, both ends inclusive
+  // (from === to means a single day, e.g. Today / Yesterday).
+  if (req.query.range === "custom") {
+    const rangeStart = startOfDhakaDate(req.query.from);
+    const lastDayStart = startOfDhakaDate(req.query.to);
+    if (rangeStart && lastDayStart && lastDayStart >= rangeStart) {
+      const rangeEndExclusive = new Date(lastDayStart.getTime() + 24 * 60 * 60 * 1000);
+      const days = daysBetween(rangeStart, rangeEndExclusive);
+      if (days <= MAX_CUSTOM_RANGE_DAYS) {
+        const now = new Date();
+        return {
+          rangeStart,
+          rangeEndExclusive: rangeEndExclusive > now ? now : rangeEndExclusive,
+          days,
+          responseMeta: { range: "custom", days, from: String(req.query.from), to: String(req.query.to) },
+        };
+      }
+    }
+    // Invalid/oversized ranges fall back to the default days-mode below.
+  }
+
   const rangeParam = req.query.range === "month" ? "month" : "days";
 
   if (rangeParam === "month") {
